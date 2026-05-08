@@ -12,8 +12,19 @@ namespace FinanceTracker.API
         {
             var builder = WebApplication.CreateBuilder(args);
 
-           
 
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("AllowWeb",
+                    policy => policy
+                        .AllowAnyHeader()
+                        .AllowAnyMethod()
+                        .AllowAnyOrigin());
+            });
+
+            
+
+            
             // Реєстрація репозиторію для Dependency Injection
             builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 
@@ -36,6 +47,8 @@ namespace FinanceTracker.API
                 app.UseSwagger();
                 app.UseSwaggerUI();
             }
+
+            app.UseCors("AllowWeb");
 
             app.UseHttpsRedirection();
 

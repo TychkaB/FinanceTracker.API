@@ -1,0 +1,1892 @@
+﻿=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Application\FinanceService.cs ===
+using Microsoft.EntityFrameworkCore;
+using FinanceTracker.API.Infrastructure; // замініть на ваш namespace
+using FinanceTracker.API.Domain; 
+namespace FinanceTracker.API.Application
+{
+    
+
+    public class FinanceService : IFinanceService
+    {
+        private readonly AppDbContext _context;
+        public FinanceService(AppDbContext context) => _context = context;
+
+        public async Task<IEnumerable<Transaction>> GetAllAsync() =>
+            await _context.Transactions.Include(t => t.Category).ToListAsync();
+
+        public async Task<Transaction?> GetByIdAsync(int id) =>
+            await _context.Transactions.FindAsync(id);
+
+        public async Task AddAsync(Transaction transaction)
+        {
+            if (transaction == null) return; // Перевірка на null
+            await _context.Transactions.AddAsync(transaction);
+            await _context.SaveChangesAsync();
+        }
+
+
+        public async Task UpdateAsync(Transaction transaction)
+        {
+            _context.Transactions.Update(transaction);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task DeleteAsync(int id)
+        {
+            var item = await _context.Transactions.FindAsync(id);
+            if (item != null)
+            {
+                _context.Transactions.Remove(item);
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        public async Task<object> GetReportAsync()
+        {
+            var transactions = await _context.Transactions.Include(t => t.Category).ToListAsync();
+
+            return new
+            {
+                TotalIncome = transactions.Where(t => t.Amount > 0).Sum(t => t.Amount),
+                TotalExpense = Math.Abs(transactions.Where(t => t.Amount < 0).Sum(t => t.Amount)),
+                Transactions = transactions.OrderByDescending(t => t.Date).ToList()
+            };
+        }
+    }
+
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Application\IFinanceService.cs ===
+using FinanceTracker.API.Domain;
+
+namespace FinanceTracker.API.Application
+{
+    public interface IFinanceService
+    {
+        Task<IEnumerable<Transaction>> GetAllAsync();
+        Task<Transaction?> GetByIdAsync(int id);
+        Task AddAsync(Transaction transaction);
+        Task UpdateAsync(Transaction transaction);
+        Task DeleteAsync(int id);
+        Task<object> GetReportAsync();
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Controllers\FinanceController.cs ===
+using FinanceTracker.API.Application;
+using Microsoft.AspNetCore.Mvc;
+using FinanceTracker.API.Domain;
+
+
+namespace FinanceTracker.API.Controllers
+{
+
+
+    [ApiController]
+    [Route("api/[controller]")]
+    public class FinanceController : ControllerBase
+    {
+        private readonly IFinanceService _service;
+        public FinanceController(IFinanceService service) => _service = service;
+
+        [HttpGet] // Отримати всі
+        public async Task<IActionResult> Get() => Ok(await _service.GetAllAsync());
+
+        [HttpGet("{id}")] // Отримати один
+        public async Task<IActionResult> GetById(int id) => Ok(await _service.GetByIdAsync(id));
+
+        [HttpPost] // Створити
+        public async Task<IActionResult> Post(Transaction transaction)
+        {
+            await _service.AddAsync(transaction);
+            return Ok(transaction);
+        }
+
+        [HttpPut] // Оновити
+        public async Task<IActionResult> Put(Transaction transaction)
+        {
+            await _service.UpdateAsync(transaction);
+            return Ok();
+        }
+
+        [HttpDelete("{id}")] // Видалити
+        public async Task<IActionResult> Delete(int id)
+        {
+            await _service.DeleteAsync(id);
+            return NoContent();
+        }
+
+        [HttpGet("report")] // Звіт
+        public async Task<IActionResult> GetReport() => Ok(await _service.GetReportAsync());
+    }
+
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Controllers\WeatherForecastController.cs ===
+using Microsoft.AspNetCore.Mvc;
+
+namespace FinanceTracker.API.Controllers
+{
+    [ApiController]
+    [Route("[controller]")]
+    public class WeatherForecastController : ControllerBase
+    {
+        private static readonly string[] Summaries = new[]
+        {
+            "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
+        };
+
+        private readonly ILogger<WeatherForecastController> _logger;
+
+        public WeatherForecastController(ILogger<WeatherForecastController> logger)
+        {
+            _logger = logger;
+        }
+
+        [HttpGet(Name = "GetWeatherForecast")]
+        public IEnumerable<WeatherForecast> Get()
+        {
+            return Enumerable.Range(1, 5).Select(index => new WeatherForecast
+            {
+                Date = DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
+                TemperatureC = Random.Shared.Next(-20, 55),
+                Summary = Summaries[Random.Shared.Next(Summaries.Length)]
+            })
+            .ToArray();
+        }
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Domain\Category.cs ===
+namespace FinanceTracker.API.Domain
+{
+    public class Category
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Domain\ITransactionRepository.cs ===
+namespace FinanceTracker.API.Domain
+{
+    public interface ITransactionRepository
+    {
+        Task<IEnumerable<Transaction>> GetAllAsync();
+        Task<Transaction?> GetByIdAsync(int id);
+        Task AddAsync(Transaction transaction);
+        void Update(Transaction transaction);
+        void Delete(Transaction transaction);
+        Task SaveChangesAsync();
+    }
+
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Domain\Transaction.cs ===
+namespace FinanceTracker.API.Domain
+{
+    public class Transaction
+    {
+        public int Id { get; set; }
+        public decimal Amount { get; set; }
+        public DateTime Date { get; set; } = DateTime.Now;
+        public string Description { get; set; } = string.Empty;
+        public int CategoryId { get; set; }
+        public Category? Category { get; set; }
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Infrastructure\AppDbContext.cs ===
+using FinanceTracker.API.Domain;
+using Microsoft.EntityFrameworkCore;
+
+
+
+namespace FinanceTracker.API.Infrastructure
+{
+    public class AppDbContext : DbContext
+    {
+        // Цей конструктор потрібен для Program.cs та DI
+        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+        // Цей метод ми залишаємо як "запасний аеродром"
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            if (!optionsBuilder.IsConfigured)
+            {
+                optionsBuilder.UseSqlServer("Server=(localdb)\\mssqllocaldb;Database=FinanceDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True");
+            }
+        }
+
+        public DbSet<Transaction> Transactions { get; set; }
+        public DbSet<Category> Categories { get; set; }
+    }
+
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Infrastructure\TransactionRepository.cs ===
+using FinanceTracker.API.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace FinanceTracker.API.Infrastructure
+{
+    public class TransactionRepository : ITransactionRepository
+    {
+        private readonly AppDbContext _context;
+        public TransactionRepository(AppDbContext context) => _context = context;
+
+        public async Task<IEnumerable<Transaction>> GetAllAsync() =>
+            await _context.Transactions.Include(t => t.Category).ToListAsync();
+
+        public async Task<Transaction?> GetByIdAsync(int id) =>
+            await _context.Transactions.FindAsync(id);
+
+        public async Task AddAsync(Transaction transaction) =>
+            await _context.Transactions.AddAsync(transaction);
+
+        public void Update(Transaction transaction) => _context.Transactions.Update(transaction);
+
+        public void Delete(Transaction transaction) => _context.Transactions.Remove(transaction);
+
+        public async Task SaveChangesAsync() => await _context.SaveChangesAsync();
+    }
+
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Migrations\20260325122700_InitialCreate.cs ===
+using System;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace FinanceTracker.API.Migrations
+{
+    /// <inheritdoc />
+    public partial class InitialCreate : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.CreateTable(
+                name: "Categories",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    Name = table.Column<string>(type: "nvarchar(max)", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Categories", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Transactions",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    Amount = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: false),
+                    Date = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    Description = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    CategoryId = table.Column<int>(type: "int", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Transactions", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Transactions_Categories_CategoryId",
+                        column: x => x.CategoryId,
+                        principalTable: "Categories",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Transactions_CategoryId",
+                table: "Transactions",
+                column: "CategoryId");
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(
+                name: "Transactions");
+
+            migrationBuilder.DropTable(
+                name: "Categories");
+        }
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Migrations\20260325122700_InitialCreate.Designer.cs ===
+// <auto-generated />
+using System;
+using FinanceTracker.API.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+#nullable disable
+
+namespace FinanceTracker.API.Migrations
+{
+    [DbContext(typeof(AppDbContext))]
+    [Migration("20260325122700_InitialCreate")]
+    partial class InitialCreate
+    {
+        /// <inheritdoc />
+        protected override void BuildTargetModel(ModelBuilder modelBuilder)
+        {
+#pragma warning disable 612, 618
+            modelBuilder
+                .HasAnnotation("ProductVersion", "8.0.25")
+                .HasAnnotation("Relational:MaxIdentifierLength", 128);
+
+            SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("FinanceTracker.API.Domain.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Categories");
+                });
+
+            modelBuilder.Entity("FinanceTracker.API.Domain.Transaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("Transactions");
+                });
+
+            modelBuilder.Entity("FinanceTracker.API.Domain.Transaction", b =>
+                {
+                    b.HasOne("FinanceTracker.API.Domain.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+#pragma warning restore 612, 618
+        }
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Migrations\AppDbContextModelSnapshot.cs ===
+// <auto-generated />
+using System;
+using FinanceTracker.API.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+#nullable disable
+
+namespace FinanceTracker.API.Migrations
+{
+    [DbContext(typeof(AppDbContext))]
+    partial class AppDbContextModelSnapshot : ModelSnapshot
+    {
+        protected override void BuildModel(ModelBuilder modelBuilder)
+        {
+#pragma warning disable 612, 618
+            modelBuilder
+                .HasAnnotation("ProductVersion", "8.0.25")
+                .HasAnnotation("Relational:MaxIdentifierLength", 128);
+
+            SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("FinanceTracker.API.Domain.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Categories");
+                });
+
+            modelBuilder.Entity("FinanceTracker.API.Domain.Transaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("Transactions");
+                });
+
+            modelBuilder.Entity("FinanceTracker.API.Domain.Transaction", b =>
+                {
+                    b.HasOne("FinanceTracker.API.Domain.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+#pragma warning restore 612, 618
+        }
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\Program.cs ===
+
+using FinanceTracker.API.Application;
+using FinanceTracker.API.Domain;
+using FinanceTracker.API.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace FinanceTracker.API
+{
+    public class Program
+    {
+        public static void Main(string[] args)
+        {
+            var builder = WebApplication.CreateBuilder(args);
+
+
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("AllowWeb",
+                    policy => policy
+                        .AllowAnyHeader()
+                        .AllowAnyMethod()
+                        .AllowAnyOrigin());
+            });
+
+            
+
+            
+            // Реєстрація репозиторію для Dependency Injection
+            builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
+
+            builder.Services.AddControllers();
+            // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddSwaggerGen();
+
+            // Add services to the container.
+            builder.Services.AddDbContext<AppDbContext>(options =>
+            options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+            builder.Services.AddScoped<IFinanceService, FinanceService>();
+
+            var app = builder.Build();
+
+            // Configure the HTTP request pipeline.
+            if (app.Environment.IsDevelopment())
+            {
+                app.UseSwagger();
+                app.UseSwaggerUI();
+            }
+
+            app.UseCors("AllowWeb");
+
+            app.UseHttpsRedirection();
+
+            app.UseAuthorization();
+
+
+            app.MapControllers();
+
+            app.Run();
+        }
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.API\WeatherForecast.cs ===
+namespace FinanceTracker.API
+{
+    public class WeatherForecast
+    {
+        public DateOnly Date { get; set; }
+
+        public int TemperatureC { get; set; }
+
+        public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+
+        public string? Summary { get; set; }
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Controllers\FinanceController.cs ===
+using FinanceTracker.MVC.BLL;
+using FinanceTracker.MVC.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace FinanceTracker.MVC.Controllers
+{
+    public class FinanceController : Controller
+    {
+        private readonly IFinanceService _financeService;
+
+        public FinanceController(IFinanceService financeService)
+        {
+            _financeService = financeService;
+        }
+
+        // GET: /Finance — список транзакцій
+        public async Task<IActionResult> Index(string? type, string? category)
+        {
+            List<Transaction> transactions;
+
+            if (!string.IsNullOrEmpty(type) || !string.IsNullOrEmpty(category))
+                transactions = await _financeService.FilterTransactionsAsync(type, category);
+            else
+                transactions = await _financeService.GetAllTransactionsAsync();
+
+            ViewBag.FilterType = type;
+            ViewBag.FilterCategory = category;
+            return View(transactions);
+        }
+
+        // GET: /Finance/Details/5
+        public async Task<IActionResult> Details(int id)
+        {
+            var transaction = await _financeService.GetTransactionByIdAsync(id);
+            if (transaction == null) return NotFound();
+            return View(transaction);
+        }
+
+        // GET: /Finance/Create
+        public IActionResult Create()
+        {
+            return View(new Transaction { Date = DateTime.Now });
+        }
+
+        // POST: /Finance/Create
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(Transaction transaction)
+        {
+            if (!ModelState.IsValid) return View(transaction);
+
+            var (success, message) = await _financeService.AddTransactionAsync(transaction);
+            if (success)
+            {
+                TempData["Success"] = message;
+                return RedirectToAction(nameof(Index));
+            }
+
+            ModelState.AddModelError("", message);
+            return View(transaction);
+        }
+
+        // GET: /Finance/Edit/5
+        public async Task<IActionResult> Edit(int id)
+        {
+            var transaction = await _financeService.GetTransactionByIdAsync(id);
+            if (transaction == null) return NotFound();
+            return View(transaction);
+        }
+
+        // POST: /Finance/Edit
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(Transaction transaction)
+        {
+            if (!ModelState.IsValid) return View(transaction);
+
+            var (success, message) = await _financeService.UpdateTransactionAsync(transaction);
+            if (success)
+            {
+                TempData["Success"] = message;
+                return RedirectToAction(nameof(Index));
+            }
+
+            ModelState.AddModelError("", message);
+            return View(transaction);
+        }
+
+        // POST: /Finance/Delete/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var (success, message) = await _financeService.DeleteTransactionAsync(id);
+            TempData[success ? "Success" : "Error"] = message;
+            return RedirectToAction(nameof(Index));
+        }
+
+        // GET: /Finance/Report
+        public async Task<IActionResult> Report()
+        {
+            var report = await _financeService.GetReportAsync();
+            return View(report);
+        }
+    }
+}
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Models\ErrorViewModel.cs ===
+namespace FinanceTracker.MVC.Models
+{
+    public class ErrorViewModel
+    {
+        public string? RequestId { get; set; }
+
+        public bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+    }
+    public class Category
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+    }
+
+    public class Transaction
+    {
+        public int Id { get; set; }
+        public decimal Amount { get; set; }
+        public DateTime Date { get; set; }
+        public string? Description { get; set; }
+        public int CategoryId { get; set; }
+        public Category? Category { get; set; }
+
+        // Computed helpers for View
+        public bool IsIncome => Amount > 0;
+        public string AmountFormatted => $"{(Amount > 0 ? "+" : "")}{Amount:N2} ?";
+    }
+
+    public class FinanceReport
+    {
+        public decimal TotalIncome { get; set; }
+        public decimal TotalExpense { get; set; }
+        public decimal Balance => TotalIncome - TotalExpense;
+        public List<Transaction> Transactions { get; set; } = new();
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Finance\Create.cshtml ===
+@model FinanceTracker.MVC.Models.Transaction
+@{
+    ViewData["Title"] = "Нова транзакція";
+}
+
+<div class="page-header">
+    <h1>Нова транзакція</h1>
+    <p>Заповніть поля для додавання запису</p>
+</div>
+
+<div class="card" style="max-width:560px;">
+    <form method="post" action="/Finance/Create">
+        @Html.AntiForgeryToken()
+
+        <div class="form-group">
+            <label class="form-label">Тип</label>
+            <select name="amountSign" id="amountSign" class="form-control">
+                <option value="1">📈 Дохід</option>
+                <option value="-1">📉 Витрата</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Сума (₴)</label>
+            <input type="number" step="0.01" min="0.01" name="amountAbs" id="amountAbs"
+                   class="form-control" placeholder="0.00" required />
+            <input type="hidden" name="Amount" id="Amount" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Дата</label>
+            <input type="datetime-local" name="Date" class="form-control"
+                   value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Опис</label>
+            <input type="text" name="Description" class="form-control"
+                   placeholder="Наприклад: Зарплата, Продукти..." />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">ID Категорії</label>
+            <input type="number" name="CategoryId" class="form-control"
+                   placeholder="1" value="1" required />
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">✓ Зберегти</button>
+            <a href="/Finance" class="btn btn-secondary">Скасувати</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelector('form').addEventListener('submit', function () {
+            var sign = parseFloat(document.getElementById('amountSign').value);
+            var abs = parseFloat(document.getElementById('amountAbs').value) || 0;
+            document.getElementById('Amount').value = (sign * abs).toString();
+        });
+    </script>
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Finance\Details.cshtml ===
+@model FinanceTracker.MVC.Models.Transaction
+@{
+    ViewData["Title"] = "Деталі транзакції";
+}
+
+<div class="page-header">
+    <h1>Транзакція #@Model.Id</h1>
+    <p>Детальна інформація</p>
+</div>
+
+<div class="card" style="max-width:560px;">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <div class="detail-key">Сума</div>
+            <div class="detail-value">
+                <span class="@(Model.IsIncome ? "amount-income" : "amount-expense")" style="font-size:1.5rem;">
+                    @Model.AmountFormatted
+                </span>
+            </div>
+        </div>
+        <div class="detail-item">
+            <div class="detail-key">Тип</div>
+            <div class="detail-value">
+                @if (Model.IsIncome)
+                {
+                    <span class="badge badge-income">Дохід</span>
+                }
+                else
+                {
+                    <span class="badge badge-expense">Витрата</span>
+                }
+            </div>
+        </div>
+        <div class="detail-item">
+            <div class="detail-key">Дата</div>
+            <div class="detail-value">@Model.Date.ToString("dd MMMM yyyy, HH:mm")</div>
+        </div>
+        <div class="detail-item">
+            <div class="detail-key">Категорія</div>
+            <div class="detail-value">@(Model.Category?.Name ?? "—")</div>
+        </div>
+        <div class="detail-item" style="grid-column: 1 / -1;">
+            <div class="detail-key">Опис</div>
+            <div class="detail-value">@(Model.Description ?? "—")</div>
+        </div>
+    </div>
+
+    <div class="form-actions" style="margin-top:2rem;">
+        <a href="/Finance/Edit/@Model.Id" class="btn btn-primary">✏️ Редагувати</a>
+        <a href="/Finance" class="btn btn-secondary">← Назад</a>
+        <form method="post" action="/Finance/Delete/@Model.Id" style="margin-left:auto;"
+              onsubmit="return confirm('Видалити цю транзакцію?')">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-danger">🗑 Видалити</button>
+        </form>
+    </div>
+</div>
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Finance\Edit.cshtml ===
+namespace FinanceTracker.MVC.Views.Home
+{
+    public class Edit
+    {
+    }
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Finance\Index.cshtml ===
+@model List<FinanceTracker.MVC.Models.Transaction>
+@{
+    ViewData["Title"] = "Транзакції";
+    var totalIncome = Model.Where(t => t.Amount > 0).Sum(t => t.Amount);
+    var totalExpense = Math.Abs(Model.Where(t => t.Amount < 0).Sum(t => t.Amount));
+    var balance = totalIncome - totalExpense;
+}
+
+<div class="page-header">
+    <h1>Транзакції</h1>
+    <p>Перелік усіх доходів та витрат</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card stat-income">
+        <div class="stat-label">Доходи</div>
+        <div class="stat-value">+@totalIncome.ToString("N2") ₴</div>
+    </div>
+    <div class="stat-card stat-expense">
+        <div class="stat-label">Витрати</div>
+        <div class="stat-value">-@totalExpense.ToString("N2") ₴</div>
+    </div>
+    <div class="stat-card stat-balance">
+        <div class="stat-label">Баланс</div>
+        <div class="stat-value">@balance.ToString("N2") ₴</div>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <form method="get" style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">
+        <select name="type" class="form-control" style="width:auto;">
+            <option value="">Усі типи</option>
+            <option value="income" @@(ViewBag.FilterType == "income" ? "selected" : "")>Доходи</option>
+            <option value="expense" @@(ViewBag.FilterType == "expense" ? "selected" : "")>Витрати</option>
+        </select>
+        <input name="category" class="form-control" placeholder="Категорія..."
+               value="@ViewBag.FilterCategory" style="width:180px;" />
+        <button type="submit" class="btn btn-secondary">Фільтр</button>
+        @if (ViewBag.FilterType != null || ViewBag.FilterCategory != null)
+        {
+            <a href="/Finance" class="btn btn-secondary">✕ Скинути</a>
+        }
+    </form>
+    <a href="/Finance/Create" class="btn btn-primary" style="margin-left:auto;">+ Додати</a>
+</div>
+
+<div class="card">
+    @if (!Model.Any())
+    {
+        <div class="empty-state">
+            <div class="icon">📭</div>
+            <p>Транзакцій не знайдено.<br/>Додайте першу транзакцію.</p>
+            <a href="/Finance/Create" class="btn btn-primary" style="margin-top:1rem;">+ Додати транзакцію</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Дата</th>
+                        <th>Опис</th>
+                        <th>Категорія</th>
+                        <th>Тип</th>
+                        <th>Сума</th>
+                        <th>Дії</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in Model)
+                    {
+                        <tr>
+                            <td>@t.Id</td>
+                            <td>@t.Date.ToString("dd.MM.yyyy")</td>
+                            <td>@(t.Description ?? "—")</td>
+                            <td>@(t.Category?.Name ?? "—")</td>
+                            <td>
+                                @if (t.IsIncome)
+                                {
+                                    <span class="badge badge-income">Дохід</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-expense">Витрата</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="@(t.IsIncome ? "amount-income" : "amount-expense")">
+                                    @t.AmountFormatted
+                                </span>
+                            </td>
+                            <td>
+                                <div class="actions">
+                                    <a href="/Finance/Details/@t.Id" class="btn btn-secondary btn-sm">👁</a>
+                                    <a href="/Finance/Edit/@t.Id" class="btn btn-secondary btn-sm">✏️</a>
+                                    <form method="post" action="/Finance/Delete/@t.Id" style="display:inline;"
+                                          onsubmit="return confirm('Видалити транзакцію #@t.Id?')">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-danger btn-sm">🗑</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Finance\Privacy.cshtml ===
+@{
+    ViewData["Title"] = "Privacy Policy";
+}
+<h1>@ViewData["Title"]</h1>
+
+<p>Use this page to detail your site's privacy policy.</p>
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Finance\Report.cshtml ===
+@model FinanceTracker.MVC.Models.FinanceReport
+@{
+    ViewData["Title"] = "Фінансовий звіт";
+    var incomePercent = (Model.TotalIncome + Model.TotalExpense) > 0
+        ? (Model.TotalIncome / (Model.TotalIncome + Model.TotalExpense) * 100) : 0;
+    var expensePercent = 100 - incomePercent;
+}
+
+<div class="page-header">
+    <h1>Фінансовий звіт</h1>
+    <p>Зведена статистика по всіх транзакціях</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card stat-income">
+        <div class="stat-label">Загальні доходи</div>
+        <div class="stat-value">+@Model.TotalIncome.ToString("N2") ₴</div>
+        <div class="progress-bar-wrap" style="margin-top:0.75rem;">
+            <div class="progress-bar" style="width:@incomePercent.ToString("F0")%; background:var(--income);"></div>
+        </div>
+    </div>
+    <div class="stat-card stat-expense">
+        <div class="stat-label">Загальні витрати</div>
+        <div class="stat-value">-@Model.TotalExpense.ToString("N2") ₴</div>
+        <div class="progress-bar-wrap" style="margin-top:0.75rem;">
+            <div class="progress-bar" style="width:@expensePercent.ToString("F0")%; background:var(--expense);"></div>
+        </div>
+    </div>
+    <div class="stat-card stat-balance">
+        <div class="stat-label">Чистий баланс</div>
+        <div class="stat-value">@Model.Balance.ToString("N2") ₴</div>
+    </div>
+</div>
+
+@if (Model.Transactions.Any())
+{
+    <div class="card">
+        <div style="margin-bottom:1rem; font-weight:600; color:var(--text-dim); font-size:0.875rem; text-transform:uppercase; letter-spacing:0.06em;">
+            Останні транзакції
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Опис</th>
+                        <th>Категорія</th>
+                        <th>Сума</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in Model.Transactions.Take(20))
+                    {
+                        <tr>
+                            <td>@t.Date.ToString("dd.MM.yyyy")</td>
+                            <td>@(t.Description ?? "—")</td>
+                            <td>@(t.Category?.Name ?? "—")</td>
+                            <td>
+                                <span class="@(t.IsIncome ? "amount-income" : "amount-expense")">
+                                    @t.AmountFormatted
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="empty-state">
+            <div class="icon">📊</div>
+            <p>Немає даних для звіту.<br />Додайте транзакції щоб побачити статистику.</p>
+        </div>
+    </div>
+}
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Shared\Error.cshtml ===
+@model ErrorViewModel
+@{
+    ViewData["Title"] = "Error";
+}
+
+<h1 class="text-danger">Error.</h1>
+<h2 class="text-danger">An error occurred while processing your request.</h2>
+
+@if (Model.ShowRequestId)
+{
+    <p>
+        <strong>Request ID:</strong> <code>@Model.RequestId</code>
+    </p>
+}
+
+<h3>Development Mode</h3>
+<p>
+    Swapping to <strong>Development</strong> environment will display more detailed information about the error that occurred.
+</p>
+<p>
+    <strong>The Development environment shouldn't be enabled for deployed applications.</strong>
+    It can result in displaying sensitive information from exceptions to end users.
+    For local debugging, enable the <strong>Development</strong> environment by setting the <strong>ASPNETCORE_ENVIRONMENT</strong> environment variable to <strong>Development</strong>
+    and restarting the app.
+</p>
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Shared\_Layout.cshtml ===
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — FinanceTracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0d14;
+            --surface: #111520;
+            --surface2: #181e2e;
+            --border: #1f2a40;
+            --accent: #4ade80;
+            --accent2: #f87171;
+            --accent3: #60a5fa;
+            --text: #e2e8f0;
+            --text-muted: #64748b;
+            --text-dim: #94a3b8;
+            --income: #4ade80;
+            --expense: #f87171;
+            --radius: 12px;
+            --shadow: 0 4px 24px rgba(0,0,0,0.4);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Sora', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            background-image: radial-gradient(ellipse 60% 40% at 10% 0%, rgba(74,222,128,0.06) 0%, transparent 60%), radial-gradient(ellipse 50% 30% at 90% 100%, rgba(96,165,250,0.05) 0%, transparent 60%);
+        }
+
+        /* NAV */
+        nav {
+            background: rgba(17,21,32,0.85);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            padding: 0 2rem;
+        }
+
+        .nav-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+            height: 64px;
+        }
+
+        .nav-brand {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--accent);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            letter-spacing: -0.02em;
+        }
+
+            .nav-brand span {
+                font-size: 1.3rem;
+            }
+
+        .nav-links {
+            display: flex;
+            gap: 0.25rem;
+            margin-left: auto;
+        }
+
+            .nav-links a {
+                color: var(--text-muted);
+                text-decoration: none;
+                padding: 0.4rem 0.9rem;
+                border-radius: 8px;
+                font-size: 0.875rem;
+                font-weight: 500;
+                transition: all 0.2s;
+            }
+
+                .nav-links a:hover, .nav-links a.active {
+                    color: var(--text);
+                    background: var(--surface2);
+                }
+
+        /* LAYOUT */
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* PAGE HEADER */
+        .page-header {
+            margin-bottom: 2rem;
+        }
+
+            .page-header h1 {
+                font-size: 1.875rem;
+                font-weight: 700;
+                letter-spacing: -0.03em;
+                color: var(--text);
+            }
+
+            .page-header p {
+                color: var(--text-muted);
+                margin-top: 0.25rem;
+                font-size: 0.875rem;
+            }
+
+        /* CARDS */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            box-shadow: var(--shadow);
+        }
+
+        /* STAT CARDS */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1.25rem 1.5rem;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .stat-income .stat-value {
+            color: var(--income);
+        }
+
+        .stat-expense .stat-value {
+            color: var(--expense);
+        }
+
+        .stat-balance .stat-value {
+            color: var(--accent3);
+        }
+
+        /* TABLE */
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.875rem;
+        }
+
+        thead th {
+            padding: 0.75rem 1rem;
+            text-align: left;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border);
+        }
+
+        tbody tr {
+            border-bottom: 1px solid rgba(31,42,64,0.5);
+            transition: background 0.15s;
+        }
+
+            tbody tr:hover {
+                background: var(--surface2);
+            }
+
+        tbody td {
+            padding: 0.875rem 1rem;
+            color: var(--text-dim);
+        }
+
+            tbody td:first-child {
+                color: var(--text);
+            }
+
+        /* BADGES */
+        .badge {
+            display: inline-block;
+            padding: 0.2rem 0.6rem;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .badge-income {
+            background: rgba(74,222,128,0.12);
+            color: var(--income);
+        }
+
+        .badge-expense {
+            background: rgba(248,113,113,0.12);
+            color: var(--expense);
+        }
+
+        /* AMOUNT */
+        .amount-income {
+            color: var(--income);
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+        }
+
+        .amount-expense {
+            color: var(--expense);
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+        }
+
+        /* BUTTONS */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.5rem 1.1rem;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-family: 'Sora', sans-serif;
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #0a0d14;
+        }
+
+            .btn-primary:hover {
+                background: #86efac;
+                transform: translateY(-1px);
+            }
+
+        .btn-secondary {
+            background: var(--surface2);
+            color: var(--text-dim);
+            border: 1px solid var(--border);
+        }
+
+            .btn-secondary:hover {
+                color: var(--text);
+                border-color: var(--text-muted);
+            }
+
+        .btn-danger {
+            background: rgba(248,113,113,0.12);
+            color: var(--expense);
+            border: 1px solid rgba(248,113,113,0.2);
+        }
+
+            .btn-danger:hover {
+                background: rgba(248,113,113,0.2);
+            }
+
+        .btn-sm {
+            padding: 0.3rem 0.7rem;
+            font-size: 0.8rem;
+        }
+
+        /* FORM */
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.4rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+        }
+
+        .form-control {
+            width: 100%;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.6rem 0.9rem;
+            color: var(--text);
+            font-family: 'Sora', sans-serif;
+            font-size: 0.9rem;
+            transition: border-color 0.2s;
+        }
+
+            .form-control:focus {
+                outline: none;
+                border-color: var(--accent);
+                box-shadow: 0 0 0 3px rgba(74,222,128,0.1);
+            }
+
+        .form-actions {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: 1.5rem;
+        }
+
+        /* ALERTS */
+        .alert {
+            padding: 0.875rem 1.1rem;
+            border-radius: 8px;
+            margin-bottom: 1.5rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .alert-success {
+            background: rgba(74,222,128,0.1);
+            border: 1px solid rgba(74,222,128,0.25);
+            color: var(--income);
+        }
+
+        .alert-error {
+            background: rgba(248,113,113,0.1);
+            border: 1px solid rgba(248,113,113,0.25);
+            color: var(--expense);
+        }
+
+        /* FILTER BAR */
+        .filter-bar {
+            display: flex;
+            gap: 0.75rem;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+            .filter-bar .form-control {
+                width: auto;
+            }
+
+        /* EMPTY STATE */
+        .empty-state {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: var(--text-muted);
+        }
+
+            .empty-state .icon {
+                font-size: 3rem;
+                margin-bottom: 1rem;
+            }
+
+            .empty-state p {
+                font-size: 0.9rem;
+            }
+
+        /* PROGRESS BAR */
+        .progress-bar-wrap {
+            background: var(--surface2);
+            border-radius: 4px;
+            height: 6px;
+            overflow: hidden;
+            margin-top: 0.5rem;
+        }
+
+        .progress-bar {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.6s ease;
+        }
+
+        /* ACTIONS COL */
+        .actions {
+            display: flex;
+            gap: 0.4rem;
+        }
+
+        /* DETAIL */
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+        }
+
+        .detail-item {
+        }
+
+        .detail-key {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            margin-bottom: 0.25rem;
+        }
+
+        .detail-value {
+            font-size: 1rem;
+            color: var(--text);
+        }
+
+        @@media (max-width: 640px) {
+            .container {
+                padding: 1rem;
+            }
+
+            .detail-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .nav-inner {
+                gap: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <div class="nav-inner">
+            <a href="/" class="nav-brand">
+                <span>💰</span> FinanceTracker
+            </a>
+            <div class="nav-links">
+                <a href="/Finance" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")">
+                    Транзакції
+                </a>
+                <a href="/Finance/Report" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Report" ? "active" : "")">
+                    Звіт
+                </a>
+                <a href="/Finance/Create" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Create" ? "active" : "")">
+                    + Додати
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success">✓ @TempData["Success"]</div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-error">✕ @TempData["Error"]</div>
+        }
+
+        @RenderBody()
+    </div>
+
+    @RenderSection("Scripts", required: false)
+</body>
+</html>
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\Shared\_ValidationScriptsPartial.cshtml ===
+<script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
+<script src="~/lib/jquery-validation-unobtrusive/jquery.validate.unobtrusive.min.js"></script>
+
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\_ViewImports.cshtml ===
+@using FinanceTracker.MVC
+@using FinanceTracker.MVC.Models
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Views\_ViewStart.cshtml ===
+@{
+    Layout = "_Layout";
+}
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\BLL.cs ===
+using FinanceTracker.MVC.DAL;
+using FinanceTracker.MVC.Models;
+
+namespace FinanceTracker.MVC.BLL
+{
+    public interface IFinanceService
+    {
+        Task<List<Transaction>> GetAllTransactionsAsync();
+        Task<Transaction?> GetTransactionByIdAsync(int id);
+        Task<(bool Success, string Message)> AddTransactionAsync(Transaction transaction);
+        Task<(bool Success, string Message)> UpdateTransactionAsync(Transaction transaction);
+        Task<(bool Success, string Message)> DeleteTransactionAsync(int id);
+        Task<FinanceReport> GetReportAsync();
+        Task<List<Transaction>> FilterTransactionsAsync(string? type, string? category);
+    }
+
+    public class FinanceService : IFinanceService
+    {
+        private readonly IFinanceRepository _repository;
+
+        public FinanceService(IFinanceRepository repository)
+        {
+            _repository = repository;
+        }
+
+        public async Task<List<Transaction>> GetAllTransactionsAsync()
+        {
+            var transactions = await _repository.GetAllAsync();
+            return transactions.OrderByDescending(t => t.Date).ToList();
+        }
+
+        public async Task<Transaction?> GetTransactionByIdAsync(int id)
+        {
+            if (id <= 0) return null;
+            return await _repository.GetByIdAsync(id);
+        }
+
+        public async Task<(bool Success, string Message)> AddTransactionAsync(Transaction transaction)
+        {
+            if (transaction.Amount == 0)
+                return (false, "Сума не може бути нульовою.");
+
+            if (transaction.Date == default)
+                transaction.Date = DateTime.Now;
+
+            var success = await _repository.CreateAsync(transaction);
+            return success
+                ? (true, "Транзакцію успішно додано.")
+                : (false, "Помилка при додаванні транзакції.");
+        }
+
+        public async Task<(bool Success, string Message)> UpdateTransactionAsync(Transaction transaction)
+        {
+            if (transaction.Id <= 0)
+                return (false, "Невірний ID транзакції.");
+
+            if (transaction.Amount == 0)
+                return (false, "Сума не може бути нульовою.");
+
+            var success = await _repository.UpdateAsync(transaction);
+            return success
+                ? (true, "Транзакцію успішно оновлено.")
+                : (false, "Помилка при оновленні транзакції.");
+        }
+
+        public async Task<(bool Success, string Message)> DeleteTransactionAsync(int id)
+        {
+            if (id <= 0)
+                return (false, "Невірний ID транзакції.");
+
+            var success = await _repository.DeleteAsync(id);
+            return success
+                ? (true, "Транзакцію успішно видалено.")
+                : (false, "Помилка при видаленні транзакції.");
+        }
+
+        public async Task<FinanceReport> GetReportAsync()
+        {
+            // Try getting report from API first
+            var report = await _repository.GetReportAsync();
+            if (report != null) return report;
+
+            // Fallback: calculate from transactions
+            var transactions = await _repository.GetAllAsync();
+            return new FinanceReport
+            {
+                TotalIncome = transactions.Where(t => t.Amount > 0).Sum(t => t.Amount),
+                TotalExpense = Math.Abs(transactions.Where(t => t.Amount < 0).Sum(t => t.Amount)),
+                Transactions = transactions.OrderByDescending(t => t.Date).ToList()
+            };
+        }
+
+        public async Task<List<Transaction>> FilterTransactionsAsync(string? type, string? category)
+        {
+            var all = await _repository.GetAllAsync();
+
+            if (type == "income")
+                all = all.Where(t => t.Amount > 0).ToList();
+            else if (type == "expense")
+                all = all.Where(t => t.Amount < 0).ToList();
+
+            if (!string.IsNullOrWhiteSpace(category))
+                all = all.Where(t => t.Category?.Name?.Contains(category, StringComparison.OrdinalIgnoreCase) == true).ToList();
+
+            return all.OrderByDescending(t => t.Date).ToList();
+        }
+    }
+}
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\DAL.cs ===
+using System.Text;
+using System.Text.Json;
+using FinanceTracker.MVC.Models;
+
+namespace FinanceTracker.MVC.DAL
+{
+    public interface IFinanceRepository
+    {
+        Task<List<Transaction>> GetAllAsync();
+        Task<Transaction?> GetByIdAsync(int id);
+        Task<bool> CreateAsync(Transaction transaction);
+        Task<bool> UpdateAsync(Transaction transaction);
+        Task<bool> DeleteAsync(int id);
+        Task<FinanceReport?> GetReportAsync();
+    }
+
+    public class FinanceRepository : IFinanceRepository
+    {
+        private readonly HttpClient _httpClient;
+        private readonly JsonSerializerOptions _jsonOptions;
+
+        public FinanceRepository(HttpClient httpClient)
+        {
+            _httpClient = httpClient;
+            _jsonOptions = new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            };
+        }
+
+        public async Task<List<Transaction>> GetAllAsync()
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync("/api/Finance");
+                response.EnsureSuccessStatusCode();
+                var json = await response.Content.ReadAsStringAsync();
+                return JsonSerializer.Deserialize<List<Transaction>>(json, _jsonOptions) ?? new List<Transaction>();
+            }
+            catch
+            {
+                return new List<Transaction>();
+            }
+        }
+
+        public async Task<Transaction?> GetByIdAsync(int id)
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync($"/api/Finance/{id}");
+                if (!response.IsSuccessStatusCode) return null;
+                var json = await response.Content.ReadAsStringAsync();
+                return JsonSerializer.Deserialize<Transaction>(json, _jsonOptions);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public async Task<bool> CreateAsync(Transaction transaction)
+        {
+            var json = JsonSerializer.Serialize(transaction);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            // Відправляємо запит до API
+            var response = await _httpClient.PostAsync("/api/Finance", content);
+
+            // Якщо API відповіло помилкою (наприклад, статус 400 або 500)
+            if (!response.IsSuccessStatusCode)
+            {
+                // Читаємо, що саме пішло не так на стороні сервера
+                var errorDetails = await response.Content.ReadAsStringAsync();
+
+                // Штучно викликаємо помилку, щоб ви побачили її на екрані
+                throw new Exception($"Помилка API! Статус: {response.StatusCode}. Деталі: {errorDetails}");
+            }
+
+            return true;
+        }
+
+        public async Task<bool> UpdateAsync(Transaction transaction)
+        {
+            try
+            {
+                var json = JsonSerializer.Serialize(transaction);
+                var content = new StringContent(json, Encoding.UTF8, "application/json");
+                var response = await _httpClient.PutAsync("/api/Finance", content);
+                return response.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public async Task<bool> DeleteAsync(int id)
+        {
+            try
+            {
+                var response = await _httpClient.DeleteAsync($"/api/Finance/{id}");
+                return response.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public async Task<FinanceReport?> GetReportAsync()
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync("/api/Finance/report");
+                if (!response.IsSuccessStatusCode) return null;
+                var json = await response.Content.ReadAsStringAsync();
+                return JsonSerializer.Deserialize<FinanceReport>(json, _jsonOptions);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+}
+
+=== C:\Users\Vadym\source\repos\TychkaB\FinanceTracker.API\FinanceTracker.MVC\Program.cs ===
+using FinanceTracker.MVC.DAL;
+using FinanceTracker.MVC.BLL;
+
+
+namespace FinanceTracker.MVC
+{
+    public class Program
+    {
+        public static void Main(string[] args)
+        {
+            
+            var builder = WebApplication.CreateBuilder(args);
+
+            // MVC
+            builder.Services.AddControllersWithViews();
+
+            // DAL - HttpClient pointed at API
+            builder.Services.AddHttpClient<IFinanceRepository, FinanceRepository>(client =>
+            {
+                client.BaseAddress = new Uri(builder.Configuration["ApiBaseUrl"] ?? "https://localhost:64917");
+            });
+
+            // BLL
+            builder.Services.AddScoped<IFinanceService, FinanceService>();
+
+            var app = builder.Build();
+
+            if (!app.Environment.IsDevelopment())
+            {
+                app.UseExceptionHandler("/Home/Error");
+                app.UseHsts();
+            }
+
+            app.UseHttpsRedirection();
+            app.UseStaticFiles();
+            app.UseRouting();
+            app.UseAuthorization();
+
+            app.MapControllerRoute(
+                name: "default",
+                pattern: "{controller=Finance}/{action=Index}/{id?}");
+
+            app.Run();
+        }
+    }
+}
+
+
