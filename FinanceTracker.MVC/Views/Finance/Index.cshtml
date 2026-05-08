@@ -1,0 +1,111 @@
+﻿@model List<FinanceTracker.MVC.Models.Transaction>
+@{
+    ViewData["Title"] = "Транзакції";
+    var totalIncome = Model.Where(t => t.Amount > 0).Sum(t => t.Amount);
+    var totalExpense = Math.Abs(Model.Where(t => t.Amount < 0).Sum(t => t.Amount));
+    var balance = totalIncome - totalExpense;
+}
+
+<div class="page-header">
+    <h1>Транзакції</h1>
+    <p>Перелік усіх доходів та витрат</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card stat-income">
+        <div class="stat-label">Доходи</div>
+        <div class="stat-value">+@totalIncome.ToString("N2") ₴</div>
+    </div>
+    <div class="stat-card stat-expense">
+        <div class="stat-label">Витрати</div>
+        <div class="stat-value">-@totalExpense.ToString("N2") ₴</div>
+    </div>
+    <div class="stat-card stat-balance">
+        <div class="stat-label">Баланс</div>
+        <div class="stat-value">@balance.ToString("N2") ₴</div>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <form method="get" style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">
+        <select name="type" class="form-control" style="width:auto;">
+            <option value="">Усі типи</option>
+            <option value="income" @@(ViewBag.FilterType == "income" ? "selected" : "")>Доходи</option>
+            <option value="expense" @@(ViewBag.FilterType == "expense" ? "selected" : "")>Витрати</option>
+        </select>
+        <input name="category" class="form-control" placeholder="Категорія..."
+               value="@ViewBag.FilterCategory" style="width:180px;" />
+        <button type="submit" class="btn btn-secondary">Фільтр</button>
+        @if (ViewBag.FilterType != null || ViewBag.FilterCategory != null)
+        {
+            <a href="/Finance" class="btn btn-secondary">✕ Скинути</a>
+        }
+    </form>
+    <a href="/Finance/Create" class="btn btn-primary" style="margin-left:auto;">+ Додати</a>
+</div>
+
+<div class="card">
+    @if (!Model.Any())
+    {
+        <div class="empty-state">
+            <div class="icon">📭</div>
+            <p>Транзакцій не знайдено.<br/>Додайте першу транзакцію.</p>
+            <a href="/Finance/Create" class="btn btn-primary" style="margin-top:1rem;">+ Додати транзакцію</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Дата</th>
+                        <th>Опис</th>
+                        <th>Категорія</th>
+                        <th>Тип</th>
+                        <th>Сума</th>
+                        <th>Дії</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in Model)
+                    {
+                        <tr>
+                            <td>@t.Id</td>
+                            <td>@t.Date.ToString("dd.MM.yyyy")</td>
+                            <td>@(t.Description ?? "—")</td>
+                            <td>@(t.Category?.Name ?? "—")</td>
+                            <td>
+                                @if (t.IsIncome)
+                                {
+                                    <span class="badge badge-income">Дохід</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-expense">Витрата</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="@(t.IsIncome ? "amount-income" : "amount-expense")">
+                                    @t.AmountFormatted
+                                </span>
+                            </td>
+                            <td>
+                                <div class="actions">
+                                    <a href="/Finance/Details/@t.Id" class="btn btn-secondary btn-sm">👁</a>
+                                    <a href="/Finance/Edit/@t.Id" class="btn btn-secondary btn-sm">✏️</a>
+                                    <form method="post" action="/Finance/Delete/@t.Id" style="display:inline;"
+                                          onsubmit="return confirm('Видалити транзакцію #@t.Id?')">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-danger btn-sm">🗑</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

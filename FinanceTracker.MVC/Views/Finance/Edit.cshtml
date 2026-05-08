@@ -1,0 +1,74 @@
+﻿@model FinanceTracker.MVC.Models.Transaction
+@{
+    ViewData["Title"] = "Редагування транзакції";
+}
+
+<div class="page-header">
+    <h1>Редагування #@Model.Id</h1>
+    <p>Змініть потрібні поля та збережіть</p>
+</div>
+
+<div class="card" style="max-width:560px;">
+    <form method="post" action="/Finance/Edit">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="Id" value="@Model.Id" />
+
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div class="alert alert-error" style="margin-bottom: 1rem; font-weight: bold;">
+                @Html.ValidationSummary(false, "")
+            </div>
+        }
+
+        <div class="form-group">
+            <label class="form-label">Тип</label>
+            <div class="form-group">
+                <label class="form-label">Тип</label>
+                <select name="amountSign" id="amountSign" class="form-control">
+                    <option value="1" selected="@(Model.Amount >= 0)">📈 Дохід</option>
+                    <option value="-1" selected="@(Model.Amount < 0)">📉 Витрата</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Сума (₴)</label>
+            <input type="number" step="0.01" min="0.01" name="amountAbs" id="amountAbs"
+                   class="form-control" value="@Math.Abs(Model.Amount)" required />
+            <input type="hidden" name="Amount" id="Amount" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Дата</label>
+            <input type="datetime-local" name="Date" class="form-control"
+                   value="@Model.Date.ToString("yyyy-MM-ddTHH:mm")" required />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Опис</label>
+            <input type="text" name="Description" class="form-control"
+                   value="@Model.Description" placeholder="Опис транзакції..." />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">ID Категорії</label>
+            <input type="number" name="CategoryId" class="form-control"
+                   value="@Model.CategoryId" required />
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">✓ Зберегти зміни</button>
+            <a href="/Finance" class="btn btn-secondary">Скасувати</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+<script>
+    document.querySelector('form').addEventListener('submit', function () {
+        var sign = parseFloat(document.getElementById('amountSign').value);
+        var abs = parseFloat(document.getElementById('amountAbs').value) || 0;
+        document.getElementById('Amount').value = (sign * abs).toString();
+    });
+</script>
+}
