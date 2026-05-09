@@ -42,12 +42,13 @@ namespace FinanceTracker.API.Application
 
         public async Task<object> GetReportAsync()
         {
-            var transactions = await _context.Transactions.ToListAsync();
+            var transactions = await _context.Transactions.Include(t => t.Category).ToListAsync();
+
             return new
             {
-                TotalBalance = transactions.Sum(t => t.Amount),
-                Count = transactions.Count,
-                LastUpdate = DateTime.Now
+                TotalIncome = transactions.Where(t => t.Amount > 0).Sum(t => t.Amount),
+                TotalExpense = Math.Abs(transactions.Where(t => t.Amount < 0).Sum(t => t.Amount)),
+                Transactions = transactions.OrderByDescending(t => t.Date).ToList()
             };
         }
     }
